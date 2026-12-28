@@ -196,7 +196,13 @@ void ParticleManager::update_particles()
 	collision_resolver_.handle_collision_resolutions();  // Overlapping particles are resolved
 
 	// Multithreadding
-	updating_thread_pool_.run_and_wait();
+	const int n = static_cast<int>(active_entities.size());
+	updating_thread_pool_.parallel_for(n, std::max(1u, n / (initial_thread_count * 8)),
+		[this](int begin, int end)
+		{
+			for (int i = begin; i < end; ++i)
+				update_particle(active_entities[i]);
+		});
 
 	iterations_clock_.update_frame_rate();
 	stats.iterations_per_second = iterations_clock_.get_average_frame_rate();

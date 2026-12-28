@@ -24,7 +24,7 @@ struct ResolutionSettings
 {
 	inline static uint32_t cells_x = (1u << 9); // for morton indexing, must be a power of 2
 	inline static uint32_t cells_y = cells_x;     // square worlds
-	inline static const uint32_t cell_max_capacity = 18; // maximum number of particles per cell, must be less than 256, but really shouldnt be any greater than 6
+	inline static const uint32_t cell_max_capacity = 8; // maximum number of particles per cell, must be less than 256
 
 	inline static float correction_factor = 0.3f; // how much of the overlap is corrected each frame, 0.2 is a good value, 1.0 is too much and causes jittering
 	inline static float restitution = .997f; // how much of the velocity is retained after a collision, 1.0 is perfectly elastic, 0.0 is perfectly inelastic
@@ -71,8 +71,6 @@ public:
 	CollisionResolver(sf::Rect<float>* bounds, o_vector<Body>* entities,
 		unsigned int init_thread_count, unsigned int max_collisions_per_thread, unsigned int max_particles);
 
-	// This function goes through each cell and updates their position in the grid rather than clearing the grid and re-adding all particles, this is more efficient
-	void update_particles_grid_indexes();
 
 	// This clears the grid and re-adds all particles to the grid, this is less efficient than update_particles_grid_indexes but is simpler and 
 	// faster if the particles move a lot

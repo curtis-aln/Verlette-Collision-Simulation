@@ -218,6 +218,33 @@ public:
         cell_capacities.assign(total, 0);
     }
 
+    void gather_half(cell_idx index, UnpackedEntry* self, int& n_self, UnpackedEntry* fwd, int& n_fwd) const
+    {
+        const uint32_t cx = mortonToX(index);
+        const uint32_t cy = mortonToY(index);
+
+        auto load = [&](cell_idx cell, uint32_t nx, uint32_t ny, UnpackedEntry* out, int& n)
+            {
+                const uint8_t count = cell_capacities[cell];
+                const packed_entry* data = &grid[cell * cell_max_capacity];
+                for (uint8_t j = 0; j < count; ++j)
+                    out[n++] = unpack_nearby(data[j], nx, ny);
+            };
+
+        n_self = 0; n_fwd = 0;
+        load(index, cx, cy, self, n_self);
+
+        const bool has_left = cx > 0, has_right = cx + 1 < CellsX, has_up = cy + 1 < CellsY;
+        if (has_right) load(mortonIncX(index), cx + 1, cy, fwd, n_fwd);
+        if (has_up)
+        {
+            const cell_idx up = mortonIncY(index);
+            load(up, cx, cy + 1, fwd, n_fwd);
+            if (has_left)  load(mortonDecX(up), cx - 1, cy + 1, fwd, n_fwd);
+            if (has_right) load(mortonIncX(up), cx + 1, cy + 1, fwd, n_fwd);
+        }
+    }
+
     UnpackedEntry unpack_nearby(packed_entry e, int32_t offset_x, int32_t offset_y) const
     {
         UnpackedEntry out;
@@ -246,8 +273,6 @@ public:
 
         if (cap < cell_max_capacity)
         {
-            entity_slot[obj_id] = cap;
-
             // Position relative to the cell
             const float rel_x = x - (cell_x * cell_width);
             const float rel_y = y - (cell_y * cell_height);
@@ -261,7 +286,6 @@ public:
             cap++;
         }
 
-        prev_cells[obj_id] = index;
         return index;
     }
 

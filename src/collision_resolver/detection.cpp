@@ -14,23 +14,27 @@ void CollisionResolver::run_collision_detection()
 	collision_thread_pool_.run_and_wait();
 }
 
-// This function runs the collision detection for a single grid cell, and adds any detected collisions to the provided collision_vector
-void CollisionResolver::primitive_detect_collisions_for_grid_cell(const int grid_cell_id, CollisionVector& collision_vector)
+static inline void test_pair(const UnpackedEntry& a, const UnpackedEntry& b, CollisionVector& cv)
 {
-	// Filling the packed_entries with all the particles in this cell and the neighbouring cells
-	spatial_grid_.find_from_index(grid_cell_id, &tl_unpacked_entries_);
+	const float dx = a.x - b.x, dy = a.y - b.y, rs = a.radius + b.radius;
+	if (dx * dx + dy * dy < rs * rs)
+		cv.add(static_cast<int>(std::min(a.idx, b.idx)), static_cast<int>(std::max(a.idx, b.idx)));
+}
 
-	const uint8_t self_size = spatial_grid_.cell_capacities[grid_cell_id];
-	const auto* self_contents = &spatial_grid_.grid[grid_cell_id * spatial_grid_.cell_max_capacity];
+void CollisionResolver::primitive_detect_collisions_for_grid_cell(const int cell, CollisionVector& cv)
+{
+	if (spatial_grid_.cell_capacities[cell] == 0) return;
 
-	const uint32_t cell_x = mortonToX(grid_cell_id);
-	const uint32_t cell_y = mortonToY(grid_cell_id);
+	UnpackedEntry self[cell_max_capacity];
+	UnpackedEntry fwd[4 * cell_max_capacity];
+	int n_self, n_fwd;
+	spatial_grid_.gather_half(cell, self, n_self, fwd, n_fwd);
 
-	// For each particle in this cell, check for collisions with all nearby particles
-	for (uint8_t idx = 0; idx < self_size; ++idx)
+	for (int i = 0; i < n_self; ++i)
 	{
-		const auto& unpacked = spatial_grid_.unpack_nearby(self_contents[idx], cell_x, cell_y);
-		check_collisions_for_body(unpacked, tl_unpacked_entries_, collision_vector, -1);
+		const UnpackedEntry a = self[i];
+		for (int j = i + 1; j < n_self; ++j) test_pair(a, self[j], cv);
+		for (int j = 0; j < n_fwd; ++j)     test_pair(a, fwd[j], cv);
 	}
 }
 

@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
 project(SpatialHashGrid LANGUAGES CXX)
 
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
+endif()
+
 # ── Language standard ─────────────────────────────────────────────────────────
 # Tell CMake to use C++23. MSVC will receive /std:c++latest automatically.
 # We set EXTENSIONS OFF to avoid compiler-specific GNU extensions.
@@ -96,8 +100,19 @@ add_executable(SpatialHashGrid
     "src/simulation/imgui/tabs/i_tab.h" 
     "src/utilities/stopwatch.h" 
     
-    "src/collision_resolver/collision_vector.h" "src/collision_resolver/init.cpp" "src/collision_resolver/updating_grid.cpp" "src/simulation/imgui/tabs/controls_tab.cpp" "src/simulation/imgui/tabs/controls_tab.h" "src/particle_system/body.h")
+    "src/collision_resolver/collision_vector.h" 
+    "src/collision_resolver/init.cpp" 
+    "src/collision_resolver/updating_grid.cpp" 
+    "src/simulation/imgui/tabs/controls_tab.cpp" 
+    "src/simulation/imgui/tabs/controls_tab.h" 
+    "src/particle_system/body.h")
 
+
+include(CheckIPOSupported)
+check_ipo_supported(RESULT ipo_ok OUTPUT ipo_msg)
+if(ipo_ok)
+  set_property(TARGET SpatialHashGrid PROPERTY INTERPROCEDURAL_OPTIMIZATION_RELEASE ON)
+endif()
 
 # ── Include directories ───────────────────────────────────────────────────────
 # PRIVATE means these paths are only used when compiling SpatialHashGrid itself,
@@ -132,19 +147,21 @@ set_source_files_properties(
 
 # ── MSVC-specific compiler options ───────────────────────────────────────────
 if(MSVC)
-    # Remove the /EHsc that CMake injects by default before we add our own,
-    # otherwise both /EHsc and /EHa end up on the command line causing D9025.
-    string(REPLACE "/EHsc" "" CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS}")
-
-    target_compile_options(SpatialHashGrid PRIVATE
-        /Zc:__cplusplus      # makes MSVC report the real __cplusplus value, not 199711L
-        /EHa                 # enable SEH exceptions (needed for some SFML/Windows interop)
-        /FS                  # force synchronous PDB writes (required for parallel builds)
-        /W3                  # warning level 3 (reasonable default)
-        $<$<CONFIG:Debug>:/Zi>           # full debug info in Debug builds
-        $<$<CONFIG:RelWithDebInfo>:/Zi>  # also in RelWithDebInfo
-        $<$<CONFIG:Release>:/Z7>         # embed debug info in .obj for Release (no .pdb)
-    )
+  target_compile_options(SpatialHashGrid PRIVATE
+    /Zc:__cplusplus
+    /MP                      # parallel compilation
+    /FS
+    /W3
+    $<$<CONFIG:Release>:/O2 /Oi /Ot /fp:fast /arch:AVX2 /Z7>
+    $<$<CONFIG:Debug>:/Zi>
+    $<$<CONFIG:RelWithDebInfo>:/O2 /Zi>
+  )
+else()
+  target_compile_options(SpatialHashGrid PRIVATE
+    -Wall -Wextra
+    $<$<CONFIG:Release>:-O3 -march=native -ffast-math>
+    $<$<CONFIG:RelWithDebInfo>:-O2 -g>
+  )
 endif()
 
 # ── Post-build: copy media assets next to the executable ─────────────────────
